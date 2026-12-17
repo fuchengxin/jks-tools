@@ -1,0 +1,32 @@
+# Keystores & secrets (never commit!)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.bks
+*.pem
+*.key
+
+# Build outputs & release bundles
+*.exe
+*.zip
+*.spec
+build/
+dist/
+release/
+_build_tmp/
+*.part
+*.bak
+
+# Logs & Python caches
+logs/
+*.log
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
