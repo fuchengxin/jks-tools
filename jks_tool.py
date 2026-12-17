@@ -1409,7 +1409,7 @@ class ToolSettingsDialog(tk.Toplevel):
     def _trigger_check_update(self):
         repo = core.validate_repo_slug(self.v_upd_repo.get())
         if not repo:
-            messagebox.showwarning("仓库格式错误", "请输入有效的 GitHub 仓库名，例如：nichocxin-bit/jks-tools", parent=self)
+            messagebox.showwarning("仓库格式错误", "请输入有效的 GitHub 仓库名，例如：fuchengxin/jks-tools", parent=self)
             return
         if self.on_check_update:
             self.on_check_update(repo=repo, mirror_prefix=self.v_upd_mirror.get().strip(), parent=self)
@@ -1469,7 +1469,7 @@ class ToolSettingsDialog(tk.Toplevel):
     def _save(self):
         repo = core.validate_repo_slug(self.v_upd_repo.get())
         if not repo:
-            messagebox.showwarning("仓库格式错误", "请输入有效的 GitHub 仓库名，例如：nichocxin-bit/jks-tools", parent=self)
+            messagebox.showwarning("仓库格式错误", "请输入有效的 GitHub 仓库名，例如：fuchengxin/jks-tools", parent=self)
             return
         new_paths = {k: v.get().strip() for k, v in self.vars.items()}
         new_update_cfg = {

@@ -7,7 +7,7 @@ build_release.py - JKS 密钥与签名工具 一键测试、审计与发版打�
   python -X utf8 build_release.py                     # 构建轻量版 + 便携全功能包 + version.json
   python -X utf8 build_release.py --exe-only          # 仅构建轻量版 jks_tool.exe + version.json（日常修 Bug 推荐）
   python -X utf8 build_release.py --notes "更新说明"   # 自定义写入 version.json 的 changelog
-  python -X utf8 build_release.py --repo nichocxin-bit/jks-tools
+  python -X utf8 build_release.py --repo fuchengxin/jks-tools
 """
 
 import argparse
@@ -128,7 +128,7 @@ def audit_widget_tree(parent, tab_name, issues, path=""):
 def run_update_unit_tests():
     print("=== 1. Running GitHub update module unit tests ===")
     slug = core.DEFAULT_UPDATE_REPO
-    assert slug == "nichocxin-bit/jks-tools"
+    assert slug == "fuchengxin/jks-tools"
     assert core.validate_repo_slug(slug) == slug
     assert core.validate_repo_slug(f"{GH_BASE}/{slug}.git/") == slug
     assert core.validate_repo_slug("bad-repo") == ""
