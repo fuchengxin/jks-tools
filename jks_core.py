@@ -53,7 +53,7 @@ except Exception:
 
 
 APP_TITLE = "JKS 密钥与签名工具"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 TOOLS_VERSION = "2026.12-bt36.1.0-jre11"
 DEFAULT_UPDATE_REPO = "fuchengxin/jks-tools"
 CONFIG_PATH = os.path.join(

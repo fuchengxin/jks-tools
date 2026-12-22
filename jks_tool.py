@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-JKS 密钥与签名桌面工具 (JKS Keystore & Signing Studio) v1.0.0
+JKS 密钥与签名桌面工具 (JKS Keystore & Signing Studio) v1.0.1
 功能：
   1. 生成 JKS / PKCS12 密钥库 + 一键生成 Gradle signingConfigs + 保存预设
   2. 提取 JKS / Keystore / APK / 证书 / 鸿蒙 (.p7b / .hap / .app) 信息 + APP 备案信息 + 证书有效期预警
