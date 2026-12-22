@@ -23,6 +23,7 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import struct
 import subprocess
 import sys
@@ -44,6 +45,11 @@ try:
     HAS_CRYPTOGRAPHY = True
 except Exception:
     HAS_CRYPTOGRAPHY = False
+
+try:
+    import certifi
+except Exception:
+    certifi = None
 
 
 APP_TITLE = "JKS 密钥与签名工具"
@@ -2237,6 +2243,75 @@ def compute_file_sha256(path: str) -> str:
     return h.hexdigest().lower()
 
 
+def _is_ssl_cert_error(err: Exception) -> bool:
+    if err is None:
+        return False
+    reason = getattr(err, "reason", None)
+    text_low = f"{err} {reason or ''}".lower()
+    return (
+        isinstance(err, ssl.SSLCertVerificationError)
+        or isinstance(reason, ssl.SSLCertVerificationError)
+        or "certificate_verify_failed" in text_low
+        or "self-signed certificate" in text_low
+        or "self signed certificate" in text_low
+    )
+
+
+def _build_ssl_context(verify: bool = True) -> ssl.SSLContext:
+    if not verify:
+        return ssl._create_unverified_context()
+    if certifi is not None:
+        try:
+            cafile = certifi.where()
+            if cafile and os.path.isfile(cafile):
+                return ssl.create_default_context(cafile=cafile)
+        except Exception:
+            pass
+    return ssl.create_default_context()
+
+
+def _urlopen_with_ssl_fallback(req: urllib.request.Request, timeout: float = 10.0):
+    """优先使用 certifi/系统根证书校验 HTTPS；遇到代理/抓包/打包环境自签名证书错误时自动降级重试。"""
+    try:
+        return urllib.request.urlopen(req, timeout=timeout, context=_build_ssl_context(verify=True))
+    except Exception as e:
+        if _is_ssl_cert_error(e):
+            log_warning(f"HTTPS 证书校验失败，尝试忽略证书校验重试 ({req.full_url}): {e}")
+            return urllib.request.urlopen(req, timeout=timeout, context=_build_ssl_context(verify=False))
+        raise
+
+
+def _format_update_network_error(err: Exception) -> str:
+    """将更新检测/下载时的底层网络或 SSL 异常转为清晰的中文排查提示。"""
+    if err is None:
+        return "网络超时或无法访问更新源"
+    reason = getattr(err, "reason", None)
+    text = f"{err} {reason or ''}"
+    text_low = text.lower()
+    if _is_ssl_cert_error(err):
+        return (
+            "SSL 证书校验失败：检测到自签名证书（可能是本机开启了 Reqable / Fiddler 等抓包工具、"
+            "代理软件的 HTTPS 解密，或安全软件拦截了流量）。\n请关闭抓包/代理的 HTTPS 拦截后重试。"
+        )
+    if (
+        isinstance(err, ConnectionRefusedError)
+        or isinstance(reason, ConnectionRefusedError)
+        or "10061" in text
+        or "积极拒绝" in text
+    ):
+        return (
+            "连接被拒绝（WinError 10061）：可能是系统代理已开启但代理软件尚未启动，"
+            "请先启动代理客户端或关闭系统代理后重试。"
+        )
+    if (
+        isinstance(err, (TimeoutError, socket.timeout))
+        or isinstance(reason, (TimeoutError, socket.timeout))
+        or "timed out" in text_low
+    ):
+        return "连接超时，请检查网络连接或代理设置后重试。"
+    return str(err)
+
+
 def _http_get_bytes(url: str, timeout: float = 10.0, accept: str = "*/*") -> bytes:
     req = urllib.request.Request(
         url,
@@ -2246,7 +2321,7 @@ def _http_get_bytes(url: str, timeout: float = 10.0, accept: str = "*/*") -> byt
             "Cache-Control": "no-cache",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _urlopen_with_ssl_fallback(req, timeout=timeout) as resp:
         return resp.read()
 
 
@@ -2311,7 +2386,7 @@ def check_github_update(
                 raise RuntimeError("GitHub API 访问受限（可能触发每小时限流），请稍后再试或上传 version.json。") from e
             raise RuntimeError(f"访问 GitHub 失败（HTTP {e.code}）。") from e
         except Exception as e:
-            raise RuntimeError(f"连接 GitHub 失败：{e}") from e
+            raise RuntimeError(f"连接更新源失败：{_format_update_network_error(e)}") from e
 
         remote_ver = str(rel.get("tag_name", "") or rel.get("name", "")).strip()
         if not remote_ver:
@@ -2336,7 +2411,7 @@ def check_github_update(
         changelog = str(rel.get("body", "") or "").strip()
         release_url = str(rel.get("html_url", "")).strip() or urls["releases_page"]
     else:
-        raise RuntimeError(f"连接更新源失败：{last_err or '网络超时或无法访问 GitHub'}")
+        raise RuntimeError(f"连接更新源失败：{_format_update_network_error(last_err)}")
 
     has_update = is_newer_version(remote_ver, APP_VERSION)
     tools_changed = bool(remote_tools_ver and remote_tools_ver != TOOLS_VERSION)
@@ -2392,7 +2467,7 @@ def download_file_with_progress(
             downloaded = 0
             first_chunk = b""
 
-            with urllib.request.urlopen(req, timeout=timeout) as resp, open(part_path, "wb") as out_f:
+            with _urlopen_with_ssl_fallback(req, timeout=timeout) as resp, open(part_path, "wb") as out_f:
                 total_hdr = resp.headers.get("Content-Length")
                 total = int(total_hdr) if total_hdr and total_hdr.isdigit() else 0
                 while True:
@@ -2439,7 +2514,7 @@ def download_file_with_progress(
                 pass
             log_warning(f"下载失败 ({dl_url}, attempt {idx + 1}/{len(urls_to_try)}): {e}")
 
-    raise RuntimeError(f"下载失败：{last_err}")
+    raise RuntimeError(f"下载失败：{_format_update_network_error(last_err)}")
 
 
 def _ps_quote(s: str) -> str:

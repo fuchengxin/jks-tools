@@ -52,6 +52,15 @@ class _DefaultParentDialogProxy:
             return attr
 
         def _wrapped(*args, **kwargs):
+            parent = kwargs.get("parent")
+            if parent is not None:
+                alive = False
+                try:
+                    alive = bool(parent.winfo_exists())
+                except Exception:
+                    alive = False
+                if not alive:
+                    kwargs.pop("parent", None)
             if "parent" not in kwargs and _ACTIVE_ROOT is not None:
                 try:
                     if _ACTIVE_ROOT.winfo_exists() and _ACTIVE_ROOT.winfo_viewable():
@@ -3150,7 +3159,6 @@ class JksDesktopApp:
         self.status_lbl.pack(side="left", fill="x", expand=True)
 
         self.progress = ttk.Progressbar(self.statusbar, mode="indeterminate", length=110)
-        self.progress.pack(side="right", padx=(6, 12), pady=4)
 
         self.tool_badge = tk.Label(
             self.statusbar,
@@ -3160,16 +3168,22 @@ class JksDesktopApp:
             fg=COLORS["muted"],
             cursor="hand2",
         )
-        self.tool_badge.pack(side="right", padx=(8, 6), pady=4)
+        self.tool_badge.pack(side="right", padx=(8, 12), pady=4)
         self.tool_badge.bind("<Button-1>", lambda _e: self._open_settings())
 
     def _set_busy(self, busy: bool, message: str = ""):
         if message:
             self.status_var.set(message)
         if busy:
+            if not self.progress.winfo_ismapped():
+                self.tool_badge.pack_configure(padx=(8, 6))
+                self.progress.pack(side="right", before=self.tool_badge, padx=(6, 12), pady=4)
             self.progress.start(12)
         else:
             self.progress.stop()
+            if self.progress.winfo_ismapped():
+                self.progress.pack_forget()
+                self.tool_badge.pack_configure(padx=(8, 12))
 
     def _refresh_tool_status(self):
         items = []
@@ -3220,9 +3234,18 @@ class JksDesktopApp:
         target_mirror = self.update_cfg.get("mirror_prefix", "") if mirror_prefix is None else str(mirror_prefix).strip()
         dlg_parent = parent if parent is not None else self.root
 
+        def resolve_parent():
+            if dlg_parent is not None:
+                try:
+                    if dlg_parent.winfo_exists():
+                        return dlg_parent
+                except Exception:
+                    pass
+            return self.root
+
         self._update_checking = True
         if not silent:
-            self.status_var.set(f"正在从 GitHub ({target_repo}) 检查更新...")
+            self.status_var.set("正在检查更新...")
             if hasattr(self, "update_btn"):
                 self.update_btn.configure(text="检测中...", state="disabled")
 
@@ -3250,7 +3273,7 @@ class JksDesktopApp:
                                     "点击右上角或右键托盘菜单即可下载并重启更新。",
                                 )
                         else:
-                            UpdateDialog(dlg_parent, self, info)
+                            UpdateDialog(resolve_parent(), self, info)
                     else:
                         self._latest_update_info = None
                         if hasattr(self, "update_btn"):
@@ -3261,8 +3284,8 @@ class JksDesktopApp:
                             self.status_var.set(f"当前已是最新版本 v{core.APP_VERSION}")
                             messagebox.showinfo(
                                 "已是最新版本",
-                                f"当前版本 v{core.APP_VERSION} 已是最新版本（GitHub {target_repo} 最新：v{info.get('remote_version')}）。",
-                                parent=dlg_parent,
+                                f"当前版本 v{core.APP_VERSION} 已是最新版本。",
+                                parent=resolve_parent(),
                             )
 
                 self._safe_after(on_ok)
@@ -3284,7 +3307,7 @@ class JksDesktopApp:
                         if messagebox.askyesno(
                             "检查更新失败",
                             f"{err_msg}\n\n是否直接在浏览器中打开 GitHub Release 页面查看？",
-                            parent=dlg_parent,
+                            parent=resolve_parent(),
                         ):
                             webbrowser.open(core.get_github_release_urls(target_repo)["releases_page"])
 
@@ -5020,7 +5043,7 @@ class JksDesktopApp:
                         self.adb_device_cb.configure(values=["（未检测到已连接的 Android 设备 / 模拟器）"])
                         self.adb_device_cb.current(0)
 
-                self.root.after(0, finish)
+                self._safe_after(finish)
             except Exception as e:
                 err_msg = str(e)
                 core.log_exception("刷新 ADB 设备列表失败", e)
@@ -5030,7 +5053,7 @@ class JksDesktopApp:
                         self._set_busy(False, "刷新 ADB 设备失败")
                         self._show_error("ADB 检测失败", msg)
 
-                self.root.after(0, on_err)
+                self._safe_after(on_err)
 
         threading.Thread(target=worker, daemon=True).start()
 

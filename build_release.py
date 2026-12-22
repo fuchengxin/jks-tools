@@ -378,6 +378,8 @@ def build_exe(ico_path: str) -> str:
         "--paths", ROOT_DIR,
         "--icon", ico_path,
         "--add-data", f"{ico_path};.",
+        "--hidden-import", "certifi",
+        "--collect-data", "certifi",
         "--distpath", ROOT_DIR,
         "--workpath", os.path.join(TMP_DIR, "build"),
         "--specpath", TMP_DIR,
